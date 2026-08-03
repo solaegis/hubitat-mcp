@@ -1,0 +1,27 @@
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Env / secrets
+.env
+.env.local
+
+# Python / uv
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Test / coverage
+coverage/
+.vitest/
+
+# OS / IDE
+.DS_Store
+.idea/
+*.swp
+
+# Claude / Cursor local state (keep plans out of commits optionally)
+.claude/state/

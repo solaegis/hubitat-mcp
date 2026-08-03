@@ -1,0 +1,211 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: "3"
+
+silent: true
+dotenv: [".env"]
+
+vars:
+  REPO_DIR:
+    sh: pwd
+  DIST: "{{.REPO_DIR}}/dist/index.js"
+
+tasks:
+  default:
+    desc: Show available tasks
+    silent: true
+    cmds: [task --list]
+
+  # ─── Build & dev ───────────────────────────────────────────────
+  build:
+    desc: Install deps and build TypeScript MCP server
+    silent: true
+    cmds:
+      - npm install
+      - npm run build
+
+  dev:
+    desc: Watch mode — rebuild on source changes
+    silent: true
+    cmds:
+      - npm run dev
+
+  inspect:
+    desc: Launch MCP Inspector (browser UI for testing tools)
+    deps: [build]
+    silent: true
+    cmds:
+      - npm run inspect
+
+  start:
+    desc: Run MCP server on stdio
+    deps: [build]
+    silent: true
+    cmds:
+      - node "{{.DIST}}"
+
+  # ─── Hub connectivity ──────────────────────────────────────────
+  env:create:
+    desc: Copy .env.example to .env if missing
+    silent: true
+    cmds:
+      - |
+        if [ ! -f .env ]; then
+          cp .env.example .env
+          echo "Created .env — edit HUBITAT_HOST, HUBITAT_APP_ID, HUBITAT_ACCESS_TOKEN"
+        else
+          echo ".env already exists"
+        fi
+
+  hub-check:
+    desc: Smoke-test Maker API device list
+    silent: true
+    cmds:
+      - |
+        if [ -z "${HUBITAT_HOST:-}" ] || [ -z "${HUBITAT_APP_ID:-}" ] || [ -z "${HUBITAT_ACCESS_TOKEN:-}" ]; then
+          echo "ERROR: Set HUBITAT_HOST, HUBITAT_APP_ID, HUBITAT_ACCESS_TOKEN in .env"
+          exit 1
+        fi
+        URL="http://${HUBITAT_HOST}/apps/api/${HUBITAT_APP_ID}/devices/all?access_token=${HUBITAT_ACCESS_TOKEN}"
+        BODY=$(curl -sf --max-time 30 "$URL") || { echo "ERROR: Maker API request failed"; exit 1; }
+        COUNT=$(printf '%s' "$BODY" | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d) if isinstance(d,list) else 1)")
+        BYTES=$(printf '%s' "$BODY" | wc -c | tr -d ' ')
+        echo "Maker API OK — ${COUNT} devices, ${BYTES} bytes"
+
+  recon:
+    desc: Phase 0 hub recon — write docs/recon-{firmware}.yaml
+    deps: [env:create]
+    silent: true
+    cmds:
+      - npm install
+      - npx tsx scripts/recon.ts
+
+  # ─── Quality ───────────────────────────────────────────────────
+  test:
+    desc: Run unit tests
+    deps: [build]
+    silent: true
+    cmds:
+      - npm test
+
+  test:watch:
+    desc: Vitest watch mode
+    silent: true
+    cmds:
+      - npm run test:watch
+
+  typecheck:
+    desc: TypeScript check without emit
+    silent: true
+    cmds:
+      - npm run typecheck
+
+  check:
+    desc: typecheck + test + build
+    silent: true
+    cmds:
+      - task: typecheck
+      - task: test
+      - task: build
+
+  clean:
+    desc: Remove dist and caches
+    silent: true
+    cmds:
+      - rm -rf dist node_modules/.cache .vitest coverage
+
+  # ─── Versioning (Commitizen) ───────────────────────────────────
+  commit:
+    desc: Create a conventional commit using Commitizen
+    silent: false
+    cmds:
+      - uv run cz commit
+
+  changelog:
+    desc: Update CHANGELOG.md using Commitizen
+    silent: true
+    cmds:
+      - uv run cz changelog
+
+  bump:
+    desc: Bump version (package.json + tag + changelog)
+    silent: false
+    cmds:
+      - uv run cz bump
+
+  pre-commit:
+    desc: Run pre-commit hooks on all files
+    silent: true
+    cmds:
+      - uv run pre-commit run --all-files
+
+  pre-commit:install:
+    desc: Install git hooks (commit-msg via Commitizen)
+    silent: true
+    cmds:
+      - uv sync --group dev
+      - uv run pre-commit install --install-hooks
+      - uv run pre-commit install --hook-type commit-msg
+
+  # ─── MCP client setup ──────────────────────────────────────────
+  setup-cursor:
+    desc: Write hubitat MCP entry to Cursor mcp.json
+    deps: [build]
+    silent: true
+    cmds:
+      - python3 "{{.REPO_DIR}}/scripts/setup_mcp_clients.py" "{{.REPO_DIR}}" --cursor
+
+  setup-claude-code:
+    desc: Register MCP server with Claude Code (user scope)
+    deps: [build]
+    silent: true
+    cmds:
+      - |
+        if [ -z "${HUBITAT_HOST:-}" ] || [ -z "${HUBITAT_APP_ID:-}" ] || [ -z "${HUBITAT_ACCESS_TOKEN:-}" ]; then
+          echo "ERROR: Set Hubitat env vars in .env first"
+          exit 1
+        fi
+        claude mcp remove hubitat --scope user 2>/dev/null || true
+        claude mcp add hubitat \
+          --scope user \
+          -e HUBITAT_HOST="${HUBITAT_HOST}" \
+          -e HUBITAT_APP_ID="${HUBITAT_APP_ID}" \
+          -e HUBITAT_ACCESS_TOKEN="${HUBITAT_ACCESS_TOKEN}" \
+          -e HUBITAT_ENABLE_ADMIN="${HUBITAT_ENABLE_ADMIN:-false}" \
+          -- node "{{.DIST}}"
+        echo "Registered: claude mcp add hubitat (user scope)"
+        echo "Verify with: claude mcp list"
+
+  setup-claude-desktop:
+    desc: Write MCP config to Claude Desktop
+    deps: [build]
+    silent: true
+    cmds:
+      - python3 "{{.REPO_DIR}}/scripts/setup_mcp_clients.py" "{{.REPO_DIR}}" --claude-desktop
+
+  setup-mcp:
+    desc: Configure Cursor + Claude Code + Claude Desktop
+    silent: true
+    cmds:
+      - task: setup-cursor
+      - task: setup-claude-code
+      - task: setup-claude-desktop
+
+  setup:
+    desc: First-run onboarding — env, build, hub-check, MCP clients
+    silent: true
+    cmds:
+      - task: env:create
+      - task: build
+      - |
+        if [ -n "${HUBITAT_HOST:-}" ] && [ "${HUBITAT_HOST}" != "192.168.1.100" ]; then
+          task hub-check
+        else
+          echo "Skip hub-check — edit .env with real credentials, then run task hub-check and task setup-mcp"
+        fi
+      - |
+        if [ -n "${HUBITAT_ACCESS_TOKEN:-}" ] && [ "${HUBITAT_ACCESS_TOKEN}" != "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" ]; then
+          task setup-mcp
+        else
+          echo "Skip setup-mcp until .env has a real access token"
+        fi
+      - 'echo "Done. Restart Claude Desktop / reload Cursor MCP. Try: task inspect"'

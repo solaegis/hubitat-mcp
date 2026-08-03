@@ -1,0 +1,9 @@
+generated_at: "2026-08-03T18:32:53.545Z"
+status: pending_credentials
+note: Run task recon after configuring .env
+maker_api:
+  probed: false
+eventsocket:
+  probed: false
+admin_routes: []
+hub_security_expected: disabled

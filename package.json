@@ -1,0 +1,53 @@
+{
+  "name": "@solaegis/hubitat-mcp-server",
+  "version": "0.1.0",
+  "description": "MCP server for Hubitat Maker API — device control via stdio",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "hubitat-mcp-server": "dist/index.js"
+  },
+  "files": [
+    "dist/**/*",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "start": "node dist/index.js",
+    "inspect": "npx @modelcontextprotocol/inspector dist/index.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "recon": "tsx scripts/recon.ts"
+  },
+  "keywords": [
+    "mcp",
+    "hubitat",
+    "maker-api",
+    "model-context-protocol",
+    "smart-home"
+  ],
+  "author": "Lewis Vavasour",
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.2",
+    "@types/ws": "^8.18.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.0",
+    "ws": "^8.18.0"
+  },
+  "optionalDependencies": {
+    "express": "^4.21.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
