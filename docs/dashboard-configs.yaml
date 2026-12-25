@@ -1,0 +1,377 @@
+# Hubitat Dashboard configuration spec: Bolton hub + Bosch fridge and dishwasher
+# Hubitat has no Dashboard CRUD API; enter these manually in Dashboard or Classic Dashboard.
+# Bind bosch device_id after Maker API authorize (task bosch-check).
+# Hub device label: Kitchen Fridge (Maker API id 9)
+# Hub device label: Bosch Dishwasher (Maker API id 50)
+
+version: 1
+hub: Bolton
+bosch_device_label: Kitchen Fridge
+bosch_device_id: 9
+dishwasher_device_label: Bosch Dishwasher
+dishwasher_device_id: 50
+
+# Maker API authorized: SolarEdge System is id 43 (recreated after hub upgrade; old id 6 retired).
+# Bosch Dishwasher id 50 added 2026-12-25.
+devices:
+  open_weather: 1
+  email_notification: 2
+  ecobee: 3  # label: Home
+  airplay_ecobee: 4
+  iphone: 5
+  solaredge: 43
+  kitchen_sonos: 7  # unauthorized: not in Maker API /devices/all
+  rainbird: 8
+  bosch: 9  # live label: Bosch Fridge (docs prefer Kitchen Fridge)
+  dishwasher: 50  # live label: Bosch Dishwasher
+
+dashboards:
+  - id: bolton
+    name: Bolton
+    purpose: Full Maker API fleet — one tile group per device keyed to live capabilities
+    sections:
+      - name: Presence
+        device: iphone
+        capabilities: [PresenceSensor, Notification, Sensor]
+        tiles:
+          - type: presence
+            attribute: presence
+      - name: Climate
+        device: ecobee
+        capabilities:
+          - Thermostat
+          - TemperatureMeasurement
+          - RelativeHumidityMeasurement
+          - Refresh
+          - Initialize
+          - Actuator
+          - Sensor
+        tiles:
+          - type: thermostat
+            attributes: [temperature, thermostatMode, thermostatOperatingState]
+          - type: attribute
+            attribute: humidity
+          - type: button
+            commands: [refresh]
+            optional: true
+      - name: Kitchen
+        device: bosch
+        capabilities: [ContactSensor, Refresh, Initialize, Actuator, Sensor]
+        tiles:
+          - type: contact
+            attribute: contact
+          - type: attribute
+            attributes: [setpointRefrigerator, setpointFreezer, ecoMode, commStatus]
+          - type: button
+            commands: [refresh]
+            optional: true
+      - name: Kitchen dishwasher
+        device: dishwasher
+        capabilities: [ContactSensor, Refresh, Initialize, Actuator, Sensor]
+        tiles:
+          - type: contact
+            attribute: contact
+          - type: attribute
+            attributes: [operationState, selectedProgram, remainingProgramTime, programProgress, commStatus]
+          - type: button
+            commands: [refresh]
+            optional: true
+      - name: Media
+        device: airplay_ecobee
+        capabilities: [MusicPlayer, AudioVolume, SpeechSynthesis, Refresh, Actuator]
+        tiles:
+          - type: music_player
+            controls: [play_pause, volume, mute]
+          - type: button
+            commands: [refresh]
+            optional: true
+        notes: Kitchen Sonos (id 7) unauthorized — add music_player tiles here when re-authorized
+      - name: Energy
+        device: solaredge
+        capabilities: [PowerMeter, Battery, Refresh]
+        tiles:
+          - type: attribute
+            attributes: [power, production, last_day, battery]
+          - type: attribute
+            attributes: [overview_tile]
+            prune_if_empty: true
+          - type: button
+            commands: [refresh]
+            optional: true
+      - name: Irrigation
+        device: rainbird
+        capabilities: [Switch, Refresh, Polling, Actuator, Sensor]
+        tiles:
+          - type: attribute
+            attributes: [watering, activeStation, rainDelay, rainSensor]
+          - type: switch
+            attribute: switch
+          - type: button
+            commands: [refresh]
+            optional: true
+      - name: Weather
+        device: open_weather
+        capabilities:
+          - TemperatureMeasurement
+          - RelativeHumidityMeasurement
+          - Refresh
+          - Sensor
+        tiles:
+          - type: attribute
+            attributes: [temperature, humidity, weather, windSpeed]
+          - type: button
+            commands: [refresh]
+            optional: true
+      - name: Notifications
+        device: email_notification
+        capabilities: [Notification, Actuator]
+        tiles:
+          - type: attribute
+            attributes: [lastStatus, email]
+        notes: Status-only — no useful control tile for Notification capability
+    layout_note: Place Bosch contact and Rainbird watering on the same row for house-busy awareness
+    hub_ui_build:
+      prefer: Easy Dashboard
+      status: created
+      created_at: "2026-08-16"
+      dashboard_id: 73
+      local_url: http://10.1.1.100/dashboard/ui/73
+      create_api: /dashboard/create?name=Bolton&version=2.0&deviceIds=9,2,3,5,4,1,8,43
+      device_ids_on_hub: [1, 2, 3, 4, 5, 8, 9, 43]
+      notes: Easy Dashboard maps SolarEdge (PowerMeter/EnergyMeter/Battery) as MultiSensor (sensorAttributes power+battery). Tile may show battery 0 when site has no storage — open tile detail for power/energy. showUnsupportedTiles keeps MultiSensor visible.
+      steps:
+        - Confirm Maker API inventory matches devices above (task hub-check or /devices/all)
+        - Hubitat → Dashboards → + Add Dashboard → EZ Easy Dashboard → name Bolton
+        - Authorize devices ids 1–5, 8, 9, 43 (SolarEdge; add Kitchen Sonos only if re-authorized)
+        - Add tiles following section order; use capability-native templates (thermostat, music player, presence, contact, switch, attribute, MultiSensor for solar)
+        - Save local URL for Homepage / bookmarks if desired
+        - Done via agent-browser on 2026-08-16 → local_url above; SolarEdge id 43 added 2026-09-30
+
+  # --- Other dashboards (kitchen / setup / overview) ---
+
+  - id: kitchen-command-center
+    name: Kitchen Command Center
+    purpose: Daily fridge doors, setpoints, modes; dishwasher cycle status; Kitchen Sonos + ecobee context
+    layout:
+      orientation: portrait
+      columns: 4-6
+    tiles:
+      - section: header
+        type: attribute
+        device: bosch
+        attributes: [applianceName, applianceModel]
+        notes: Label the fridge
+      - section: status
+        type: attribute_multi
+        device: bosch
+        attributes: [applianceConnected, commStatus, streamStatus]
+        notes: Green/yellow/red styling if supported
+      - section: doors
+        type: contact
+        device: bosch
+        attribute: contact
+        notes: ContactSensor capability; reflects Primary door preference
+      - section: doors_detail
+        type: attribute
+        device: bosch
+        attributes: [doorRefrigerator, doorFreezer]
+        prune_if_empty: true
+      - section: temps
+        type: attribute
+        device: bosch
+        attributes: [setpointRefrigerator, setpointFreezer]
+        label_hint: Prefix with temperatureUnit (C/F)
+      - section: temp_limits
+        type: attribute
+        device: bosch
+        attributes:
+          - setpointRefrigeratorMin
+          - setpointRefrigeratorMax
+          - setpointFreezerMin
+          - setpointFreezerMax
+        size: small
+        prune_if_empty: true
+      - section: modes
+        type: attribute
+        device: bosch
+        attributes:
+          - ecoMode
+          - vacationMode
+          - superModeRefrigerator
+          - superModeFreezer
+        notes: Prefer virtual switch toggles (Fridge Eco Mode, etc.) for Dashboard on/off tiles
+      - section: child_lock
+        type: attribute
+        device: bosch
+        attribute: childLock
+      - section: alarms
+        type: attribute
+        device: bosch
+        attributes:
+          - doorAlarmRefrigerator
+          - doorAlarmFreezer
+          - temperatureAlarmFreezer
+        notes: Values Present / Off / Confirmed
+      - section: audio
+        type: music_player
+        device: kitchen_sonos
+        controls: [play_pause, volume]
+      - section: climate
+        type: thermostat
+        device: ecobee
+        attributes: [temperature, thermostatMode]
+      - section: optional_buttons
+        type: button
+        device: bosch
+        commands: [refresh]
+        notes: setEcoMode needs RM or virtual switches for on/off
+      - section: dishwasher_status
+        type: contact
+        device: dishwasher
+        attribute: contact
+        notes: ContactSensor; door open or closed
+      - section: dishwasher_cycle
+        type: attribute
+        device: dishwasher
+        attributes: [operationState, selectedProgram, remainingProgramTime, programProgress]
+        notes: remainingProgramTime and programProgress stay empty while idle
+      - section: dishwasher_health
+        type: attribute_multi
+        device: dishwasher
+        attributes: [applianceConnected, commStatus, streamStatus, authStatus]
+
+  - id: fridge-setup-pairing
+    name: Fridge Setup & Pairing
+    purpose: Onboarding only — archive after successful pairing
+    tiles:
+      - type: attribute
+        device: bosch
+        attribute: authStatus
+      - type: attribute
+        device: bosch
+        attribute: pairingUrl
+        size: large
+        notes: Tap-to-open on mobile
+      - type: attribute
+        device: bosch
+        attribute: pairingCode
+        size: large
+      - type: attribute
+        device: bosch
+        attributes: [tokenExpires, haId]
+      - type: button
+        device: bosch
+        commands: [startPairing, checkPairing, cancelPairing, listAppliances]
+      - type: button
+        device: bosch
+        commands: [clearCredentials, configure]
+        notes: clearCredentials — use sparingly
+
+  - id: fridge-health-api
+    name: Fridge Health & API Budget
+    purpose: Stream health and Home Connect quota (driver cap 800/day vs API 1000/day)
+    tiles:
+      - type: attribute
+        device: bosch
+        attributes:
+          - commStatus
+          - applianceConnected
+          - streamStatus
+          - lastStreamMessage
+          - lastPoll
+          - apiRequestsToday
+          - unsupportedKeyCount
+          - remoteControlActive
+          - remoteControlStartAllowed
+          - localControlActive
+          - lastEvent
+        notes: Graph apiRequestsToday if dashboard supports history
+      - type: button
+        device: bosch
+        commands:
+          - connectStream
+          - disconnectStream
+          - refreshConstraints
+          - dumpState
+          - refreshAccessToken
+
+  - id: home-overview
+    name: Home Overview
+    purpose: Cross-device at-home screen (all Maker API devices + Bosch)
+    sections:
+      - name: Presence
+        devices:
+          - device: ecobee
+            tiles: [presence, switch]
+          - device: iphone
+            tiles: [presence, switch]
+      - name: Climate
+        device: ecobee
+        tiles: [thermostat_summary]
+      - name: Kitchen
+        device: bosch
+        tiles: [contact, setpointRefrigerator, setpointFreezer, ecoMode]
+      - name: Kitchen dishwasher
+        device: dishwasher
+        tiles: [contact, operationState, selectedProgram, remainingProgramTime]
+      - name: Kitchen audio
+        device: kitchen_sonos
+        tiles: [now_playing, volume]
+      - name: Solar
+        device: solaredge
+        tiles: [production, status]
+      - name: Irrigation
+        device: rainbird
+        tiles: [watering, activeStation, rainDelay]
+      - name: Weather
+        device: open_weather
+        tiles: [temperature, weather]
+    layout_note: Place Bosch contact and Rainbird watering on same row for house-busy awareness
+
+  - id: landscape-energy
+    name: Landscape & Energy
+    purpose: Yard irrigation + solar + weather (multi-acre context)
+    tiles:
+      - device: rainbird
+        type: irrigation
+        attributes: [watering, activeStation, rainSensor, rainDelay]
+        commands: [runStation]
+      - device: open_weather
+        type: attribute
+        attributes: [precipChance, rain, wind, weather]
+        prune_if_empty: true
+      - device: solaredge
+        type: attribute
+        attributes: [power, last_day]
+        notes: Use energy_tile / overview_tile if driver exposes them
+
+alerts:
+  # Implemented in Bolton-Bosch.groovy when app is installed
+  - trigger: contact open > 2 minutes
+    action: Fridge Door Open Alert virtual switch + notification
+  - trigger: doorAlarm Present
+    action: immediate notification
+  - trigger: temperatureAlarmFreezer Present
+    action: immediate notification
+  - trigger: apiRequestsToday > 600
+    action: warning notification
+  - trigger: streamStatus != connected for > 15 minutes
+    action: warning notification
+  - trigger: commStatus offline OR applianceConnected false
+    action: daily digest warning
+  - trigger: authStatus expired
+    action: prompt to open Setup dashboard
+
+prune_candidates:
+  # Attributes often empty after discovery — remove tiles if null/blank (task bosch-prune-tiles)
+  - doorWineCompartment
+  - doorChillerLeft
+  - doorChillerRight
+  - doorAssistantForce
+  - doorAssistantTrigger
+  - doorAssistantTimeout
+  - internalLightBrightness
+  - externalLightBrightness
+  - setpointWineCompartment
+  - setpointChillerLeft
+  - setpointChillerRight
