@@ -9,6 +9,8 @@ import { buildSetColorPayload } from "../utils/response.js";
 import { isLikelyVirtualDevice } from "../services/capability-index.js";
 import type { HubVariableService } from "../services/hub-variables.js";
 import type { AdminRouteClient } from "../services/admin-client.js";
+import { fetchHubInfo } from "../services/hub-info.js";
+import type { HubitatConfig } from "../config.js";
 
 export interface ToolContext {
   store: DeviceStore;
@@ -16,6 +18,7 @@ export interface ToolContext {
   hubVariables?: HubVariableService;
   admin?: AdminRouteClient;
   enableAdmin: boolean;
+  config: HubitatConfig;
 }
 
 export function registerCoreTools(server: McpServer, ctx: ToolContext): void {
@@ -27,6 +30,8 @@ export function registerCoreTools(server: McpServer, ctx: ToolContext): void {
         "List devices authorized in Maker API. Returns id, name, label, room, and capabilities summary.\n\n" +
         "Use when: discovering devices or finding an ID before send_command.\n" +
         "Do NOT use when: you already know the device ID (use hubitat_get_device).\n" +
+        "Pagination: Hubitat Cloud has a ~128KB response limit — use limit/offset for large hubs. " +
+        "On C-5 prefer limit≤15. Set detailed=true for attributes (slower on 50+ devices).\n" +
         "Note: Rule Machine rules cannot be listed — only devices Maker API can see.",
       inputSchema: {
         query: z
@@ -40,21 +45,16 @@ export function registerCoreTools(server: McpServer, ctx: ToolContext): void {
           .min(1)
           .max(MAX_PAGE_SIZE)
           .default(DEFAULT_PAGE_SIZE)
-          .describe("Max results to return"),
+          .describe("Max results to return (prefer ≤15 on C-5)"),
         offset: z.number().int().min(0).default(0).describe("Results to skip"),
+        detailed: z
+          .boolean()
+          .default(false)
+          .describe("If true, include current attributes per device (heavier)"),
       },
       outputSchema: {
         total: z.number(),
-        devices: z.array(
-          z.object({
-            id: z.string(),
-            name: z.string(),
-            label: z.string(),
-            type: z.string().optional(),
-            room: z.string().optional(),
-            capabilities: z.array(z.string()).optional(),
-          })
-        ),
+        devices: z.array(z.record(z.unknown())),
         has_more: z.boolean(),
         next_offset: z.number().optional(),
       },
@@ -65,7 +65,7 @@ export function registerCoreTools(server: McpServer, ctx: ToolContext): void {
         openWorldHint: true,
       },
     },
-    async ({ query, limit, offset }) => {
+    async ({ query, limit, offset, detailed }) => {
       try {
         let devices = await ctx.store.getAll();
         if (query) {
@@ -78,16 +78,32 @@ export function registerCoreTools(server: McpServer, ctx: ToolContext): void {
         }
         const total = devices.length;
         const page = devices.slice(offset, offset + limit);
+        let detailedPage: Array<Record<string, unknown>> = page as unknown as Array<
+          Record<string, unknown>
+        >;
+        if (detailed) {
+          detailedPage = await Promise.all(
+            page.map(async (d) => {
+              try {
+                const full = await ctx.store.get(d.id);
+                const { raw: _r, commands: _c, ...rest } = full;
+                return rest as unknown as Record<string, unknown>;
+              } catch {
+                return d as unknown as Record<string, unknown>;
+              }
+            })
+          );
+        }
         const has_more = offset + page.length < total;
         const output = {
           total,
-          devices: page,
+          devices: detailedPage,
           has_more,
           ...(has_more ? { next_offset: offset + page.length } : {}),
         };
         return createToolResponse(
           output,
-          `Found ${total} device(s)${query ? ` matching "${query}"` : ""}; showing ${page.length} (offset ${offset}).`
+          `Found ${total} device(s)${query ? ` matching "${query}"` : ""}; showing ${page.length} (offset ${offset})${detailed ? " with details" : ""}.`
         );
       } catch (err) {
         return createErrorResponse(handleApiError(err));
@@ -239,6 +255,79 @@ export function registerCoreTools(server: McpServer, ctx: ToolContext): void {
   );
 
   server.registerTool(
+    "hubitat_get_attribute",
+    {
+      title: "Get device attribute",
+      description:
+        "Get a single attribute value via Maker API /devices/{id}/attribute/{name} (firmware 2.3.8+).\n\n" +
+        "Use when: you only need one attribute (temperature, switch, battery).\n" +
+        "Do NOT use when: you need the full device snapshot (use hubitat_get_device).",
+      inputSchema: {
+        device_id: z.string().min(1).describe("Maker API device ID"),
+        attribute: z.string().min(1).describe("Attribute name, e.g. temperature, switch"),
+      },
+      outputSchema: {
+        device_id: z.string(),
+        attribute: z.string(),
+        value: z.unknown(),
+      },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ device_id, attribute }) => {
+      try {
+        const value = await ctx.maker.getAttribute(device_id, attribute);
+        return createToolResponse(
+          { device_id, attribute, value },
+          `${attribute}=${typeof value === "object" ? JSON.stringify(value) : String(value)} on device ${device_id}`
+        );
+      } catch (err) {
+        return createErrorResponse(handleApiError(err));
+      }
+    }
+  );
+
+  server.registerTool(
+    "hubitat_get_device_events",
+    {
+      title: "Get device events",
+      description:
+        "Recent events for a device via Maker API /devices/{id}/events.\n\n" +
+        "Use when: debugging state changes or checking last activity.\n" +
+        "Do NOT use when: you only need current attributes (use hubitat_get_device).",
+      inputSchema: {
+        device_id: z.string().min(1).describe("Maker API device ID"),
+      },
+      outputSchema: {
+        device_id: z.string(),
+        events: z.unknown(),
+      },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ device_id }) => {
+      try {
+        const events = await ctx.maker.getDeviceEvents(device_id);
+        const count = Array.isArray(events) ? events.length : 1;
+        return createToolResponse(
+          { device_id, events },
+          `Device ${device_id}: ${count} recent event(s).`
+        );
+      } catch (err) {
+        return createErrorResponse(handleApiError(err));
+      }
+    }
+  );
+
+  server.registerTool(
     "hubitat_set_color",
     {
       title: "Set device color (hex)",
@@ -352,6 +441,46 @@ export function registerHubVariableTools(server: McpServer, ctx: ToolContext): v
   );
 
   server.registerTool(
+    "hubitat_list_hub_variables",
+    {
+      title: "List hub variables",
+      description:
+        "List Hubitat hub variables (admin routes; firmware-sensitive). " +
+        "Hub variables are Rule Machine levers alongside virtual switches.\n\n" +
+        "Use when: discovering variable names before get/set.\n" +
+        "Do NOT use when: you already know the variable name (use hubitat_get_hub_variable).",
+      inputSchema: {},
+      outputSchema: {
+        variables: z.array(
+          z.object({
+            name: z.string(),
+            value: z.string(),
+            type: z.string().optional(),
+          })
+        ),
+        total: z.number(),
+      },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async () => {
+      try {
+        const variables = await ctx.hubVariables!.list();
+        return createToolResponse(
+          { variables, total: variables.length },
+          `${variables.length} hub variable(s).`
+        );
+      } catch (err) {
+        return createErrorResponse(handleApiError(err));
+      }
+    }
+  );
+
+  server.registerTool(
     "hubitat_get_hub_variable",
     {
       title: "Get hub variable",
@@ -428,13 +557,18 @@ export function registerAdminTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Hub info (admin)",
       description:
-        "Read hub version / reboot status via undocumented admin routes. Firmware-sensitive.\n\n" +
-        "Use when: checking firmware or reboot state.\n" +
+        "Hub model, firmware, device count, and C-5+ compatibility recommendations. " +
+        "Uses undocumented admin routes (firmware-sensitive).\n\n" +
+        "Use when: checking firmware, hub model (C-5/C-7/C-8), or recommended store settings.\n" +
         "Do NOT use when: controlling devices (Maker API tools).",
       inputSchema: {},
       outputSchema: {
-        version: z.unknown().optional(),
+        hub_model: z.string(),
+        firmware: z.string().optional(),
+        hardware_name: z.string().optional(),
+        device_count: z.number().optional(),
         rebooting: z.unknown().optional(),
+        compatibility: z.record(z.unknown()),
         warnings: z.array(z.string()),
       },
       annotations: {
@@ -445,20 +579,29 @@ export function registerAdminTools(server: McpServer, ctx: ToolContext): void {
       },
     },
     async () => {
-      const warnings: string[] = [];
-      let version: unknown;
+      const info = await fetchHubInfo(ctx.config);
+      const warnings = [...info.warnings];
       let rebooting: unknown;
-      try {
-        version = await ctx.admin!.getJson("/hub/version");
-      } catch (err) {
-        warnings.push(handleApiError(err));
-      }
+      let device_count: number | undefined;
       try {
         rebooting = await ctx.admin!.getJson("/hub/rebootingJson");
       } catch (err) {
         warnings.push(handleApiError(err));
       }
-      return createToolResponse({ version, rebooting, warnings });
+      try {
+        device_count = (await ctx.store.getAll()).length;
+      } catch (err) {
+        warnings.push(handleApiError(err));
+      }
+      return createToolResponse({
+        hub_model: info.hub_model,
+        firmware: info.firmware,
+        hardware_name: info.hardware_name,
+        device_count,
+        rebooting,
+        compatibility: info.compatibility,
+        warnings,
+      });
     }
   );
 
@@ -593,6 +736,8 @@ export function registerAdminTools(server: McpServer, ctx: ToolContext): void {
         );
       }
       try {
+        // Three-layer safety: admin enabled (caller) + confirm + recent backup
+        await ctx.admin!.assertRecentBackup();
         const res = await ctx.admin!.reboot();
         return createToolResponse({
           rebooted: res.status < 400 || res.status === 302,

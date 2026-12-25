@@ -1,0 +1,143 @@
+generated_at: "2026-08-03T23:18:12.385Z"
+status: ok
+hub_host: 10.1.1.100
+firmware: 2.5.1.142
+hub_model: C-5
+hardware_name: C-5
+hub_security_expected: disabled
+maker_api:
+  probed: true
+  status: 200
+  device_count: 7
+  response_bytes: 9336
+  ok: true
+eventsocket:
+  ok: true
+  sample_count: 0
+  error: null
+  samples: []
+admin_routes:
+  - path: /hub/version
+    status: 404
+    content_type: application/json
+    kind: json
+    bytes: 142
+    note: "{ \"servlet\":\"org.eclipse.jetty.servlet.ServletHandler$Default404Servlet-a1fd46\", \"message\":\"Not Found\", \"url\":\"/hub/vers"
+  - path: /hub/rebootingJson
+    status: 200
+    content_type: application/json
+    kind: json
+    bytes: 113
+    note: "{\"hubId\":\"685b7578-959d-4f73-8b32-183f16febee1\",\"ipAddress\":\"10.1.1.100\",\"version\":\"2.5.1.142\",\"registered\":true}"
+  - path: /hub/backup/statusJson
+    status: 200
+    content_type: application/json
+    kind: json
+    bytes: 113
+    note: "{\"backupInProgress\":false,\"restoreInProgress\":false,\"cloudBackupInProgress\":false,\"cloudRestoreInProgress\":false}"
+  - path: /hub2/backup/json
+    status: 200
+    content_type: application/json
+    kind: json
+    bytes: 352
+    note: "{\"databaseCleanupTimeHour\":3,\"databaseCleanupJobMinute\":1,\"localBackupFrequency\":1,\"cloudBackupFrequency\":7,\"lastCloudBa"
+  - path: /hub2/localBackups
+    status: 200
+    content_type: application/json
+    kind: json
+    bytes: 1859
+    note: "[{\"type\":\"local\",\"id\":0,\"hubUID\":\"685b7578-959d-4f73-8b32-183f16febee1\",\"name\":\"2026-07-30~2.5.1.142~shutdown.lzf\",\"hubN"
+  - path: /hub2/hubData
+    status: 200
+    content_type: application/json
+    kind: json
+    bytes: 2289
+    note: "{\"hubId\":\"685b7578-959d-4f73-8b32-183f16febee1\",\"ipAddress\":\"10.1.1.100\",\"version\":\"2.5.1.142\",\"model\":\"C-5\",\"name\":\"Bol"
+  - path: /hub/zwaveVersion
+    status: 200
+    content_type: text/html;charset=utf-8
+    kind: html
+    bytes: 42
+    note: No Z-Wave controller instance is available
+  - path: /hub/advanced/zipgatewayVersion
+    status: 200
+    content_type: text/html;charset=utf-8
+    kind: html
+    bytes: 11
+    note: Unsupported
+  - path: /hub/zwaveTopology
+    status: 500
+    content_type: text/html;charset=utf-8
+    kind: html
+    bytes: 7124
+    note: "<!doctype html> <html lang=\"en\">  <head>     <meta charset=\"utf-8\"> <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\""
+  - path: /hub/zwaveRepair2Status
+    status: 404
+    content_type: application/json
+    kind: json
+    bytes: 153
+    note: "{ \"servlet\":\"org.eclipse.jetty.servlet.ServletHandler$Default404Servlet-a1fd46\", \"message\":\"Not Found\", \"url\":\"/hub/zwav"
+  - path: /installedapp/listJson
+    status: 404
+    content_type: application/json
+    kind: json
+    bytes: 152
+    note: "{ \"servlet\":\"org.eclipse.jetty.servlet.ServletHandler$Default404Servlet-a1fd46\", \"message\":\"Not Found\", \"url\":\"/installe"
+  - path: /device/list/data
+    status: 200
+    content_type: application/json
+    kind: json
+    bytes: 4648
+    note: "[{\"locationName\":\"Bolton\",\"hubName\":\"Bolton\",\"isComponent\":\"false\",\"zigbeeId\":null,\"deviceTypeName\":\"Email Notification "
+  - path: /hub2/hubVariables
+    status: 404
+    content_type: application/json
+    kind: json
+    bytes: 148
+    note: "{ \"servlet\":\"org.eclipse.jetty.servlet.ServletHandler$Default404Servlet-a1fd46\", \"message\":\"Not Found\", \"url\":\"/hub2/hub"
+  - path: /hub/hubVariables
+    status: 404
+    content_type: application/json
+    kind: json
+    bytes: 147
+    note: "{ \"servlet\":\"org.eclipse.jetty.servlet.ServletHandler$Default404Servlet-a1fd46\", \"message\":\"Not Found\", \"url\":\"/hub/hubV"
+  - path: /hub2/modes
+    status: 404
+    content_type: application/json
+    kind: json
+    bytes: 141
+    note: "{ \"servlet\":\"org.eclipse.jetty.servlet.ServletHandler$Default404Servlet-a1fd46\", \"message\":\"Not Found\", \"url\":\"/hub2/mod"
+  - path: /hub/modes
+    status: 404
+    content_type: application/json
+    kind: json
+    bytes: 140
+    note: "{ \"servlet\":\"org.eclipse.jetty.servlet.ServletHandler$Default404Servlet-a1fd46\", \"message\":\"Not Found\", \"url\":\"/hub/mode"
+  - path: /room/listJson
+    status: 404
+    content_type: application/json
+    kind: json
+    bytes: 144
+    note: "{ \"servlet\":\"org.eclipse.jetty.servlet.ServletHandler$Default404Servlet-a1fd46\", \"message\":\"Not Found\", \"url\":\"/room/lis"
+  - path: /hub2/rooms
+    status: 404
+    content_type: application/json
+    kind: json
+    bytes: 141
+    note: "{ \"servlet\":\"org.eclipse.jetty.servlet.ServletHandler$Default404Servlet-a1fd46\", \"message\":\"Not Found\", \"url\":\"/hub2/roo"
+  - path: /hsm/getArmedStatus
+    status: 404
+    content_type: application/json
+    kind: json
+    bytes: 149
+    note: "{ \"servlet\":\"org.eclipse.jetty.servlet.ServletHandler$Default404Servlet-a1fd46\", \"message\":\"Not Found\", \"url\":\"/hsm/getA"
+compatibility:
+  supports_c5_plus: true
+  recommended_device_store: polling
+  recommended_page_size: 15
+  onhub_mcp_recommended: false
+notes:
+  - Admin routes are undocumented and break across firmware updates.
+  - Gate admin tools with HUBITAT_ENABLE_ADMIN=true.
+  - Rule Machine has no API — use virtual switches / hub variables.
+  - Optional HUBITAT_ONHUB_MCP_URL bridges to on-hub MCP for rule CRUD (not recommended on C-5).

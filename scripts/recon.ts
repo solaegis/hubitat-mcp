@@ -40,6 +40,8 @@ const ADMIN_ROUTES = [
   "/hub/backup/statusJson",
   "/hub2/backup/json",
   "/hub2/localBackups",
+  "/hub2/hubData",
+  "/hub2/roomsList",
   "/hub/zwaveVersion",
   "/hub/advanced/zipgatewayVersion",
   "/hub/zwaveTopology",
@@ -48,6 +50,11 @@ const ADMIN_ROUTES = [
   "/device/list/data",
   "/hub2/hubVariables",
   "/hub/hubVariables",
+  "/hub2/modes",
+  "/hub/modes",
+  "/room/listJson",
+  "/hub2/rooms",
+  "/hsm/getArmedStatus",
 ];
 
 interface ProbeResult {
@@ -213,27 +220,76 @@ async function main(): Promise<void> {
 
   const versionProbe = await probe(host, "/hub/version");
   let firmware = "unknown";
-  if (versionProbe.kind === "json" && versionProbe.note) {
-    try {
-      const v = JSON.parse(versionProbe.note.includes("{") ? versionProbe.note : "{}");
-      // full body needed — re-fetch
-    } catch {
-      /* ignore */
-    }
-  }
-  const versionFull = await probe(host, "/hub/version");
-  if (versionFull.kind === "json") {
+  let hub_model = "unknown";
+  let hardware_name: string | null = null;
+  let versionJson: Record<string, unknown> | null = null;
+  let hubDataJson: Record<string, unknown> | null = null;
+
+  if (versionProbe.kind === "json" && versionProbe.status < 400) {
     try {
       const res = await fetch(`http://${host}/hub/version`);
-      const j = (await res.json()) as Record<string, unknown>;
-      firmware = String(j.version ?? j.firmwareVersion ?? j.hubVersion ?? "unknown").replace(
-        /[^\w.\-]+/g,
-        "_"
-      );
+      versionJson = (await res.json()) as Record<string, unknown>;
+      firmware = String(
+        versionJson.version ?? versionJson.firmwareVersion ?? versionJson.hubVersion ?? "unknown"
+      ).replace(/[^\w.\-]+/g, "_");
     } catch {
       firmware = "unknown";
     }
   }
+
+  for (const path of ["/hub2/hubData", "/hub/data", "/hub2/hubInfo"]) {
+    try {
+      const res = await fetch(`http://${host}${path}`, { signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) continue;
+      hubDataJson = (await res.json()) as Record<string, unknown>;
+      break;
+    } catch {
+      continue;
+    }
+  }
+
+  // Prefer explicit model / version fields from hubData (works when /hub/version 404s)
+  if (hubDataJson) {
+    if (typeof hubDataJson.model === "string") {
+      hub_model = String(hubDataJson.model);
+    }
+    if (firmware === "unknown" && hubDataJson.version != null) {
+      firmware = String(hubDataJson.version).replace(/[^\w.\-]+/g, "_");
+    }
+    const base = hubDataJson.baseModel;
+    if (
+      firmware === "unknown" &&
+      typeof base === "object" &&
+      base !== null &&
+      "buildVersion" in base
+    ) {
+      firmware = String((base as { buildVersion: unknown }).buildVersion).replace(
+        /[^\w.\-]+/g,
+        "_"
+      );
+    }
+  }
+
+  if (hub_model === "unknown") {
+    const modelBlob = JSON.stringify({ versionJson, hubDataJson });
+    if (/c-?8\s*pro/i.test(modelBlob)) hub_model = "C-8 Pro";
+    else if (/c-?8\b/i.test(modelBlob)) hub_model = "C-8";
+    else if (/c-?7\b/i.test(modelBlob)) hub_model = "C-7";
+    else if (/c-?5\b/i.test(modelBlob)) hub_model = "C-5";
+  }
+
+  for (const src of [versionJson, hubDataJson]) {
+    if (!src) continue;
+    for (const key of ["hardwareVersion", "model", "hubModel", "name", "hardware"]) {
+      if (src[key] != null) {
+        hardware_name = String(src[key]);
+        break;
+      }
+    }
+    if (hardware_name) break;
+  }
+
+  console.error(`Firmware: ${firmware}; hub_model: ${hub_model}`);
 
   // Maker API
   const makerUrl = `http://${host}/apps/api/${appId}/devices/all?access_token=${encodeURIComponent(token)}`;
@@ -283,6 +339,8 @@ async function main(): Promise<void> {
     status: "ok",
     hub_host: host,
     firmware,
+    hub_model,
+    hardware_name,
     hub_security_expected: "disabled",
     maker_api: maker,
     eventsocket: {
@@ -292,10 +350,17 @@ async function main(): Promise<void> {
       samples: eventsocket.samples.slice(0, 3),
     },
     admin_routes,
+    compatibility: {
+      supports_c5_plus: true,
+      recommended_device_store: hub_model === "C-5" || hub_model === "unknown" ? "polling" : "cached",
+      recommended_page_size: hub_model === "C-5" || hub_model === "unknown" ? 15 : 25,
+      onhub_mcp_recommended: hub_model === "C-7" || hub_model === "C-8" || hub_model === "C-8 Pro",
+    },
     notes: [
       "Admin routes are undocumented and break across firmware updates.",
       "Gate admin tools with HUBITAT_ENABLE_ADMIN=true.",
       "Rule Machine has no API — use virtual switches / hub variables.",
+      "Optional HUBITAT_ONHUB_MCP_URL bridges to on-hub MCP for rule CRUD (not recommended on C-5).",
     ],
   };
 

@@ -79,6 +79,20 @@ tasks:
       - npm install
       - npx tsx scripts/recon.ts
 
+  bosch-check:
+    desc: Verify Bosch device in Maker API and print ID for dashboard binding
+    deps: [env:create]
+    silent: true
+    cmds:
+      - npx tsx scripts/bosch-check.ts
+
+  bosch-prune-tiles:
+    desc: List empty Bosch attributes — remove matching dashboard tiles
+    deps: [env:create]
+    silent: true
+    cmds:
+      - npx tsx scripts/prune-bosch-tiles.ts
+
   # ─── Quality ───────────────────────────────────────────────────
   test:
     desc: Run unit tests

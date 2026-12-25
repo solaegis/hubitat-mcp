@@ -36,7 +36,10 @@ export class HubVariableService {
       }
     }
     throw new HubitatApiError(
-      "Could not list hub variables on any known admin route. Run task recon and check docs/recon-*.yaml for your firmware.",
+      "Could not list hub variables on any known admin route. " +
+        "On many hubs (including C-5 2.5.x) there is no HTTP JSON API for hub variables. " +
+        "Workaround: create a Hub Variable Connector device, authorize it in Maker API, " +
+        "and read/write it with hubitat_get_device / hubitat_send_command. Run task recon to confirm.",
       404
     );
   }

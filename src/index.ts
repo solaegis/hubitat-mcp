@@ -19,6 +19,9 @@ import {
   registerHubVariableTools,
   type ToolContext,
 } from "./tools/register.js";
+import { registerSystemTools } from "./tools/system.js";
+import { getToolGuideJson, registerGatewayTools } from "./tools/gateways.js";
+import { registerRulesBridge } from "./tools/rules-bridge.js";
 
 const PACKAGE_VERSION = "0.1.0";
 
@@ -31,8 +34,6 @@ function createServer(): { server: McpServer; ctx: ToolContext; close: () => voi
       : new PollingDeviceStore(config, maker);
 
   const admin = config.enableAdmin ? new AdminRouteClient(config) : undefined;
-  // Hub variables use admin routes; register when admin enabled OR always try (Phase 2 levers).
-  // Plan: Phase 2 tools always available; they call admin routes and fail gracefully if unavailable.
   const hubVariables = new HubVariableService(config);
 
   const ctx: ToolContext = {
@@ -41,6 +42,7 @@ function createServer(): { server: McpServer; ctx: ToolContext; close: () => voi
     hubVariables,
     admin,
     enableAdmin: config.enableAdmin,
+    config,
   };
 
   const server = new McpServer({
@@ -50,7 +52,10 @@ function createServer(): { server: McpServer; ctx: ToolContext; close: () => voi
 
   registerCoreTools(server, ctx);
   registerHubVariableTools(server, ctx);
+  registerSystemTools(server, ctx);
+  registerGatewayTools(server, ctx);
   registerAdminTools(server, ctx);
+  registerRulesBridge(server, ctx);
 
   server.registerResource(
     "capabilities",
@@ -68,6 +73,26 @@ function createServer(): { server: McpServer; ctx: ToolContext; close: () => voi
           uri: uri.href,
           mimeType: "application/json",
           text: getCapabilityIndexJson(),
+        },
+      ],
+    })
+  );
+
+  server.registerResource(
+    "tool-guide",
+    "hubitat://tool-guide",
+    {
+      title: "Hubitat MCP tool guide",
+      description:
+        "Full tool reference: core tools, gateways, rule-bridge notes, and C-5+ compatibility hints.",
+      mimeType: "application/json",
+    },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: "application/json",
+          text: getToolGuideJson(),
         },
       ],
     })

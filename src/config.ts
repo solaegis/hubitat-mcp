@@ -9,6 +9,8 @@ export interface HubitatConfig {
   enableAdmin: boolean;
   pollCacheTtlMs: number;
   deviceStore: "polling" | "cached";
+  /** Optional on-hub MCP Streamable HTTP URL (e.g. kingpanther). */
+  onHubMcpUrl?: string;
 }
 
 function requireEnv(name: string): string {
@@ -45,6 +47,8 @@ export function loadConfig(): HubitatConfig {
     throw new Error(`HUBITAT_DEVICE_STORE must be "polling" or "cached", got: ${deviceStoreRaw}`);
   }
 
+  const onHubMcpUrl = process.env.HUBITAT_ONHUB_MCP_URL?.trim() || undefined;
+
   return {
     host: requireEnv("HUBITAT_HOST").replace(/\/$/, ""),
     appId: requireEnv("HUBITAT_APP_ID"),
@@ -52,6 +56,7 @@ export function loadConfig(): HubitatConfig {
     enableAdmin: parseBool(process.env.HUBITAT_ENABLE_ADMIN, false),
     pollCacheTtlMs: parseNonNegativeInt(process.env.HUBITAT_POLL_CACHE_TTL_MS, 0),
     deviceStore: deviceStoreRaw,
+    onHubMcpUrl,
   };
 }
 

@@ -1,0 +1,160 @@
+# Bolton Automations → classic Rule Machine (C-5)
+# SoT for Sonos/solar comfort rules after cutover. Rain Bird / production-drop
+# / Bosch vacation / chime-before-TTS are intentionally not migrated.
+# Cutover completed 2026-08-16: Groovy app uninstalled; repo source removed.
+
+hub: Bolton
+hub_ip: 10.1.1.100
+firmware_note: "2.5.1.x — Rule Machine has no Maker API; create rules in the UI."
+rule_machine_parent_app_id: 60
+
+devices:
+  # No device labeled "Kitchen Sonos" on this hub; rules use Dining Room Sonos.
+  sonos_label: Dining Room Sonos
+  sonos_device_id: 12
+  solar_label: SolarEdge System
+  solar_device_id: 43
+modes: [Day, Night, Away]
+
+hub_variable:
+  name: boltonSolarMilestoneSent
+  type: boolean
+  default: false
+  purpose: Once-per-day gate for solar milestone TTS
+  # Managed under Settings → Hub Variables (installedapp configure id 50 / hubVar).
+
+defaults:
+  night_volume: 15
+  solar_milestone_kw: 2.0
+  # SolarEdge power attribute is often watts; if reading > 50, compare as watts (2000).
+  solar_milestone_watts_if_raw: 2000
+  morning_window: "06:00-09:00"
+  morning_tts: "Good morning."
+  away_tts: "Away mode. Check solar production if needed."
+  solar_tts: "Solar is producing. Good time to run high-load appliances."
+
+# ---------------------------------------------------------------------------
+# Installed on hub (Rule-5.1) — live inventory after cutover
+# ---------------------------------------------------------------------------
+installed_rules:
+  - name: Bolton Night volume
+    app_id: 67
+    trigger: "Mode becomes Night"
+    actions: ["Set volume on Dining Room Sonos to 15"]
+  - name: Bolton Morning briefing
+    app_id: 69
+    trigger: "Mode becomes Day"
+    actions: ["Speak Good morning. on Living Room Sonos (once; not all Sonos)"]
+    known_gap: "Morning 06:00–09:00 restriction not applied in UI; add under Restrictions if desired."
+  - name: Bolton Away summary
+    app_id: 70
+    trigger: "Mode becomes Away"
+    actions: ["Speak away_tts on Dining Room Sonos"]
+  - name: Bolton Solar milestone
+    app_id: 71
+    trigger: "SolarEdge power meter >= 2000 (watts)"
+    actions:
+      - "Speak solar_tts on Dining Room Sonos"
+      - "Set hub variable boltonSolarMilestoneSent = true"
+    known_gap: >
+      Required Expression "boltonSolarMilestoneSent is false" was not wired in UI.
+      Rule still sets the variable true after speak; without the required expression,
+      power staying >= 2000 may re-announce until midnight reset (app 72) or manual clear.
+  - name: Bolton Solar milestone midnight reset
+    app_id: 72
+    trigger: "Certain time: 00:00"
+    actions: ["Set hub variable boltonSolarMilestoneSent = false"]
+
+# ---------------------------------------------------------------------------
+# Click-path recipes (Apps → Rule Machine → Create New Rule)
+# ---------------------------------------------------------------------------
+rules:
+  - name: Bolton Night volume
+    trigger:
+      - "Mode becomes Night"
+    actions:
+      - "Set volume on Dining Room Sonos to 15"
+    notes: "Use musicPlayer / setVolume (or setLevel if that is what the driver exposes)."
+
+  - name: Bolton Morning briefing
+    trigger:
+      - "Mode becomes Day"
+    restrictions:
+      - "Only between 06:00 and 09:00"
+    actions:
+      - "Speak / playTextAndRestore on Living Room Sonos: Good morning."
+    notes: "Fixed text only — no live weather string."
+
+  - name: Bolton Away summary
+    trigger:
+      - "Mode becomes Away"
+    actions:
+      - "Speak / playTextAndRestore on Dining Room Sonos: Away mode. Check solar production if needed."
+
+  - name: Bolton Solar milestone
+    trigger:
+      - "SolarEdge System power (or pv_power) reports and value crosses threshold"
+    required_conditions:
+      - "Hub variable boltonSolarMilestoneSent is false"
+    actions:
+      - "Speak solar_tts on Dining Room Sonos"
+      - "Set hub variable boltonSolarMilestoneSent = true"
+    threshold_notes: |
+      Prefer comparing in the same units the device reports.
+      If attribute is watts: >= 2000. If already kW: >= 2.0.
+      If RM cannot express "crosses", use "reports and is >= threshold"
+      plus the hub-variable gate so it only speaks once per day.
+
+  - name: Bolton Solar milestone midnight reset
+    trigger:
+      - "Certain time: 00:00"
+    actions:
+      - "Set hub variable boltonSolarMilestoneSent = false"
+
+# ---------------------------------------------------------------------------
+# Cutover sequence (completed 2026-08-16)
+# ---------------------------------------------------------------------------
+cutover:
+  status: complete
+  completed_on: "2026-08-16"
+  steps_done:
+    - Write this doc.
+    - Create hub variable boltonSolarMilestoneSent.
+    - Create the five rules (four behavior rules + midnight reset).
+    - Verify via Run Actions / mode change with Groovy app already removed or disabled.
+    - Uninstall Bolton Automations instance (was installedapp id 52).
+    - Remove Apps Code → Bolton Automations (was user app type id 160).
+    - Delete repo file hubitat-apps/Bolton-Automations.groovy; README/AGENTS/bosch-provisioning point at this doc.
+
+verification:
+  night_volume:
+    - Set mode to Night (or Run Actions on app 67).
+    - Confirm Dining Room Sonos volume is 15.
+  morning_briefing:
+    - Between 06:00–09:00, set mode to Day (after adding restriction).
+    - Confirm Living Room Sonos speaks "Good morning." once
+    - Outside window, mode→Day must not speak (once restriction is set).
+  away_summary:
+    - Set mode to Away (or Run Actions on app 70).
+    - Confirm away TTS.
+  solar_milestone:
+    - Ensure boltonSolarMilestoneSent is false (Run Actions on app 72 if needed).
+    - Raise / wait for solar power above threshold (or Run Actions on app 71).
+    - Prefer adding Required Expression on app 71 so further power events same day do not speak.
+    - After midnight reset (app 72), milestone can speak again.
+
+deletion_checklist:
+  hub:
+    - Uninstall Apps → Bolton Automations (instance) — done (id 52 gone).
+    - Remove Apps Code → Bolton Automations (Groovy) — done (id 160 gone).
+  repo:
+    - Delete hubitat-apps/Bolton-Automations.groovy — done.
+    - README.md, AGENTS.md, docs/bosch-provisioning.yaml point at this migration doc — done.
+    - No remaining live references to Bolton Automations as SoT — done.
+
+out_of_scope:
+  - Rain Bird forecast delay / watering / offline announcements
+  - Solar production-drop alert
+  - Bosch vacation rain skip
+  - Optional chime URI before TTS
+  - Bolton-Bosch.groovy and fridge dashboards

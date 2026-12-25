@@ -1,0 +1,103 @@
+# Bosch Home Connect fridge — Bolton hub provisioning checklist
+# Driver: https://github.com/solaegis/hubitat-bosch (bosch.groovy)
+# Dashboard tile specs: docs/dashboard-configs.yaml
+
+generated_for: Bolton
+firmware: 2.5.1.142
+hub_model: C-5
+
+# Live Maker API inventory (re-run: task bosch-check)
+maker_api_devices:
+  - id: 1
+    label: Open Weather
+    room: Outside
+  - id: 2
+    label: Email Notification
+  - id: 3
+    label: Thermostat
+    type: Ecobee Thermostat
+    room: Dining Room
+  - id: 4
+    label: My ecobee (ecobee Inc. - EB-STATE5)
+    type: AirPlay Compatible Player
+  - id: 5
+    label: iPhone
+    type: Mobile App Device
+  - id: 6
+    label: SolarEdge System
+    room: Outside
+  - id: 7
+    label: Kitchen Sonos
+    room: Kitchen
+  - id: 8
+    label: Rainbird Sprinkler Controller
+    room: Outside
+  - id: 9
+    label: Kitchen Fridge
+    type: Bosch Home Connect Fridge Freezer
+
+bosch_device:
+  id: 9
+  label: Kitchen Fridge
+  type: Bosch Home Connect Fridge Freezer
+  maker_api: authorized
+
+provisioning_steps:
+  - step: 1
+    action: Install driver
+    detail: Drivers Code → New Driver → paste bosch.groovy (or HPM packageManifest.json)
+  - step: 2
+    action: Create virtual device
+    detail: Devices → Add Device → Virtual → Type Bosch Home Connect Fridge Freezer
+  - step: 3
+    action: Maker API authorize
+    detail: Apps → Maker API → select the new Bosch device
+  - step: 4
+    action: Set preferences
+    detail: Client ID (required), Client Secret if issued, Primary door = Refrigerator
+  - step: 5
+    action: Pair Home Connect
+    detail: Start Pairing → open pairingUrl / enter pairingCode (Dashboard 2 tiles)
+  - step: 6
+    action: Discover appliance
+    detail: configure runs automatically after pairing; or run configure command
+  - step: 7
+    action: Create virtual switches
+    detail: See virtual_switches below; authorize each in Maker API
+  - step: 8
+    action: Install Bolton Bosch Automations
+    detail: Apps Code → Bolton-Bosch.groovy → Apps → Add User App
+  - step: 9
+    action: Build dashboards
+    detail: Follow docs/dashboard-configs.yaml — start with id bolton (name Bolton); then kitchen/setup boards as needed (manual Hubitat Dashboard UI)
+  - step: 10
+    action: Prune blank tiles
+    detail: task bosch-prune-tiles after discovery populates attributes
+
+virtual_switches:
+  # Devices → Add Device → Virtual → Virtual Switch. Do NOT create a power-off switch.
+  - name: Fridge Eco Mode
+    drives: setEcoMode
+  - name: Fridge Vacation Mode
+    drives: setVacationMode
+  - name: Fridge Super Cooling
+    drives: setSuperModeRefrigerator
+  - name: Freezer Super Freezing
+    drives: setSuperModeFreezer
+  - name: Fridge Child Lock
+    drives: setChildLock
+  - name: Fridge Door Open Alert
+    drives: indicator only
+    note: Bolton Bosch Automations turns this on when contact open > threshold
+
+hub_variables_optional:
+  # Requires Variable Connector app on hub if using RM 5.x sliders
+  - fridge_target_fridge_temp
+  - fridge_target_freezer_temp
+
+apps:
+  - file: hubitat-apps/Bolton-Bosch.groovy
+    purpose: Virtual switch mirroring, alerts, API budget monitoring
+
+# Sonos/solar comfort rules: classic Rule Machine (not a Groovy app).
+# See docs/bolton-rule-machine-migration.yaml
