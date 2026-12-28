@@ -170,7 +170,7 @@ See [`.env.example`](.env.example).
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `HUBITAT_HOST` | required | Hub IP/hostname |
+| `HUBITAT_HOST` | required | Hub IP/hostname, or an origin such as `https://hub.example.com` (a bare host uses `http`) |
 | `HUBITAT_APP_ID` | required | Maker API app ID |
 | `HUBITAT_ACCESS_TOKEN` | required | Maker API token |
 | `HUBITAT_ENABLE_ADMIN` | `false` | Register admin tools |

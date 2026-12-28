@@ -60,12 +60,17 @@ export function loadConfig(): HubitatConfig {
   };
 }
 
+/** Hub origin. HUBITAT_HOST may carry a scheme (https://hub.example.com); a bare host means http. */
+function hubOrigin(host: string): string {
+  return /^https?:\/\//i.test(host) ? host : `http://${host}`;
+}
+
 /** Base Maker API URL for a config. */
 export function makerApiBaseUrl(config: HubitatConfig): string {
-  return `http://${config.host}/apps/api/${config.appId}`;
+  return `${hubOrigin(config.host)}/apps/api/${config.appId}`;
 }
 
 /** Admin (local UI) base URL. */
 export function adminBaseUrl(config: HubitatConfig): string {
-  return `http://${config.host}`;
+  return hubOrigin(config.host);
 }
